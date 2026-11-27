@@ -1,345 +1,323 @@
-import java.util.Scanner;
+import java.text.NumberFormat;
 import java.util.ArrayList;
+import java.util.Locale;
+import javax.swing.JOptionPane;
+import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
+import javax.swing.UIManager;
 
-public class Main{
-    private static final Scanner input = new Scanner(System.in);
+public class Main {
     private static final ArrayList<Conta> listaDeContas = new ArrayList<>();
     private static final ArrayList<Cliente> listaDeClientes = new ArrayList<>();
+    private static final NumberFormat FORMATO_MOEDA = NumberFormat.getCurrencyInstance(Locale.forLanguageTag("pt-BR"));
+    private static final String TITULO = "Banco Tio Patinhas";
+    private static boolean sistemaAtivo = true;
 
-    private static void menu(Conta contaAtual){
-        System.out.println("\n===============================");
-        System.out.println("       Banco Tio Patinhas      ");
-        System.out.println("===============================");
-        System.out.println("1. Sacar");
-        System.out.println("2. Depositar");
-        System.out.println("3. Consultar Saldo");
-        System.out.println("4. Fazer recarga");
-        System.out.println("5. Fazer transferência");
-        System.out.println("6. Imprimir Extrato");
-        System.out.println("7. Trocar de Conta / Voltar ao Início");
-        System.out.println("8. Sair do Sistema");
-        if(contaAtual instanceof ContaPoupanca){
-            System.out.println("9. Iniciar investimentos");
-            System.out.println("10. Parar investimentos");
-        }
-        System.out.print("Escolha uma opção: ");
+    private static void configurarInterface() {
+        UIManager.put("OptionPane.messageFont", UIManager.getFont("Label.font").deriveFont(15f));
+        UIManager.put("OptionPane.buttonFont", UIManager.getFont("Button.font").deriveFont(14f));
+        UIManager.put("OptionPane.minimumSize", new java.awt.Dimension(360, 150));
     }
 
-    private static void pararTodosInvestimentos(){
-        for(Conta conta : listaDeContas){
-            if(conta instanceof ContaPoupanca){
-                ((ContaPoupanca) conta).pararInvestimentos();
+    private static int escolher(String titulo, String mensagem, String... opcoes) {
+        return JOptionPane.showOptionDialog(null, mensagem, titulo,
+                JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE,
+                null, opcoes, opcoes.length == 0 ? null : opcoes[0]);
+    }
+
+    private static int escolherDaLista(String titulo, String mensagem, String[] opcoes) {
+        Object selecionada = JOptionPane.showInputDialog(null, mensagem, titulo,
+                JOptionPane.QUESTION_MESSAGE, null, opcoes, opcoes[0]);
+        if (selecionada == null) return -1;
+        for (int i = 0; i < opcoes.length; i++) {
+            if (opcoes[i].equals(selecionada)) return i;
+        }
+        return -1;
+    }
+
+    private static boolean confirmarSaida() {
+        int resposta = JOptionPane.showConfirmDialog(null,
+                "Deseja realmente sair do sistema?", TITULO,
+                JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
+        return resposta == JOptionPane.YES_OPTION;
+    }
+
+    private static void informar(String mensagem) {
+        JOptionPane.showMessageDialog(null, mensagem, TITULO, JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    private static void avisar(String mensagem) {
+        JOptionPane.showMessageDialog(null, mensagem, TITULO, JOptionPane.WARNING_MESSAGE);
+    }
+
+    private static void mostrarTextoLongo(String titulo, String conteudo) {
+        JTextArea texto = new JTextArea(conteudo, 18, 64);
+        texto.setEditable(false);
+        texto.setLineWrap(true);
+        texto.setWrapStyleWord(true);
+        texto.setFont(UIManager.getFont("TextArea.font").deriveFont(14f));
+        texto.setCaretPosition(0);
+        texto.getAccessibleContext().setAccessibleName(titulo);
+        JOptionPane.showMessageDialog(null, new JScrollPane(texto), titulo,
+                JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    private static String pedirTexto(String mensagem) {
+        while (true) {
+            String valor = JOptionPane.showInputDialog(null, mensagem, TITULO, JOptionPane.QUESTION_MESSAGE);
+            if (valor == null) return null;
+            valor = valor.trim();
+            if (!valor.isEmpty()) return valor;
+            avisar("Este campo é obrigatório. Preencha-o para continuar.");
+        }
+    }
+
+    private static Integer pedirInteiro(String mensagem) {
+        while (true) {
+            String valor = JOptionPane.showInputDialog(null, mensagem, TITULO, JOptionPane.QUESTION_MESSAGE);
+            if (valor == null) return null;
+            try {
+                int numero = Integer.parseInt(valor.trim());
+                if (numero >= 0) return numero;
+                avisar("Digite um número igual ou maior que zero.");
+            } catch (NumberFormatException e) {
+                avisar("Digite um número inteiro válido.");
             }
         }
     }
 
-    private static void startMenu(){
-        System.out.println("\n===============================");
-        System.out.println("       Banco Tio Patinhas      ");
-        System.out.println("===============================");
-        System.out.println("1. Criar Nova Conta");
-        System.out.println("2. Entrar na Conta");
-        System.out.println("3. Listar Clientes");
-        System.out.println("4. Sair do Sistema");
-        System.out.print("Escolha uma opção: ");   
+    private static Double pedirValor(String mensagem) {
+        while (true) {
+            String valor = JOptionPane.showInputDialog(null, mensagem, TITULO, JOptionPane.QUESTION_MESSAGE);
+            if (valor == null) return null;
+            try {
+                String normalizado = valor.trim().replace("R$", "").replace(" ", "");
+                if (normalizado.contains(",")) normalizado = normalizado.replace(".", "").replace(',', '.');
+                double numero = Double.parseDouble(normalizado);
+                if (Double.isFinite(numero) && numero > 0) return numero;
+            } catch (NumberFormatException ignored) {
+                // A mensagem abaixo orienta a pessoa a corrigir o valor.
+            }
+            avisar("Digite um valor maior que zero. Exemplos: 125,50 ou 125.50.");
+        }
     }
 
-    private static void criarNovaConta(){
-        int pix;
-        String nome;
+    private static String descreverConta(Conta conta) {
+        String tipo = conta instanceof ContaCorrente ? "Conta corrente" : "Conta poupança";
+        return tipo + " | Nº " + conta.getNumero() + " | " + conta.getCliente().getNome()
+                + " | Saldo: " + FORMATO_MOEDA.format(conta.getSaldo());
+    }
 
-        while(true){
-            System.out.print("Digite o nome do Cliente: ");
-            nome = input.nextLine();
-
-            if(nome.trim().isEmpty()){
-                System.out.println("Não digite um nome vazio!");
-            }
-            else{
-                break;
-            }
+    private static void pararTodosInvestimentos() {
+        for (Conta conta : listaDeContas) {
+            if (conta instanceof ContaPoupanca) ((ContaPoupanca) conta).pararInvestimentos();
         }
+    }
 
-        System.out.println("Tipo de cliente:");
-        System.out.println("1. Pessoa Física");
-        System.out.println("2. Pessoa Jurídica");
-        System.out.print("Escolha uma opção: ");
-        int tipoCliente = input.nextInt();
-        input.nextLine();
+    private static void criarNovaConta() {
+        String nome = pedirTexto("Qual é o nome do cliente?");
+        if (nome == null) return;
 
-        Cliente novoCliente;
-        if(tipoCliente == 1){
-            System.out.print("Digite o CPF: ");
-            String cpf = input.nextLine();
-            novoCliente = new PessoaFisica(nome, cpf);
-        } else if(tipoCliente == 2){
-            System.out.print("Digite o CNPJ: ");
-            String cnpj = input.nextLine();
-            novoCliente = new PessoaJuridica(nome, cnpj);
-        } else{
-            System.out.println("Tipo de cliente inválido. Criação cancelada.");
-            return;
-        }
-        Agencia minhaAgencia = new Agencia(1984);
+        int tipoCliente = escolher("Novo cliente", "Selecione o tipo de cliente:",
+                "Pessoa física", "Pessoa jurídica", "Cancelar");
+        if (tipoCliente < 0 || tipoCliente == 2) return;
 
-        System.out.println("--- Criação da Conta ---");
-        System.out.print("Digite a chave pix (somente números): ");
-        pix = input.nextInt();
-        input.nextLine();
+        String documento = pedirTexto(tipoCliente == 0 ? "Digite o CPF:" : "Digite o CNPJ:");
+        if (documento == null) return;
+        Cliente novoCliente = tipoCliente == 0
+                ? new PessoaFisica(nome, documento)
+                : new PessoaJuridica(nome, documento);
 
-        System.out.println("Tipo de conta: 1. Conta Corrente | 2. Conta Poupança");
-        System.out.print("Escolha uma opção: ");
-        int tipoConta = input.nextInt();
-        input.nextLine();
+        Integer pix = pedirInteiro("Digite a chave Pix (somente números):");
+        if (pix == null) return;
 
-        Conta novaConta;
-        if(tipoConta == 1){
-            novaConta = new ContaCorrente(pix, novoCliente, minhaAgencia);
-        } else if(tipoConta == 2){
-            novaConta = new ContaPoupanca(pix, novoCliente, minhaAgencia);
-        } else {
-            System.out.println("Tipo de conta inválido. Criação cancelada.");
-            return;
-        }
+        int tipoConta = escolher("Nova conta", "Selecione o tipo de conta:",
+                "Conta corrente", "Conta poupança", "Cancelar");
+        if (tipoConta < 0 || tipoConta == 2) return;
 
+        Agencia agencia = new Agencia(1984);
+        Conta novaConta = tipoConta == 0
+                ? new ContaCorrente(pix, novoCliente, agencia)
+                : new ContaPoupanca(pix, novoCliente, agencia);
         listaDeClientes.add(novoCliente);
         listaDeContas.add(novaConta);
-
-        System.out.println("Cliente e Conta criados com sucesso!");
+        JOptionPane.showMessageDialog(null,
+                "Conta criada com sucesso!\n\nNúmero: " + novaConta.getNumero()
+                        + "\nAgência: " + agencia.getNumero()
+                        + "\nSaldo inicial: " + FORMATO_MOEDA.format(novaConta.getSaldo()),
+                TITULO, JOptionPane.INFORMATION_MESSAGE);
     }
 
-    private static Conta selecionarConta(){
-        if(listaDeContas.isEmpty()){
-            System.out.println("Nenhuma conta cadastrada!");
+    private static Conta selecionarConta() {
+        if (listaDeContas.isEmpty()) {
+            informar("Ainda não há contas cadastradas. Crie uma conta para começar.");
             return null;
         }
-
-        System.out.println("\n--- Contas Disponíveis ---");
-        for(int i = 0; i < listaDeContas.size(); i++){
-            Conta conta = listaDeContas.get(i);
-            String tipo = conta instanceof ContaCorrente ? "Conta Corrente" : "Conta Poupança";
-            System.out.println("[" + i + "] " + tipo + " Número: " + conta.getNumero());
-        }
-
-        System.out.print("Digite o índice da conta que deseja acessar: ");
-        int indice = input.nextInt();
-        input.nextLine();
-
-        if(indice >= 0 && indice < listaDeContas.size()){
-            return listaDeContas.get(indice);
-        }
-        else{
-            System.out.println("Índice de conta inválido!");
-            return null;
-        }
+        String[] opcoes = new String[listaDeContas.size()];
+        for (int i = 0; i < listaDeContas.size(); i++) opcoes[i] = descreverConta(listaDeContas.get(i));
+        int indice = escolherDaLista("Acessar conta", "Selecione a conta que deseja acessar:", opcoes);
+        return indice >= 0 && indice < listaDeContas.size() ? listaDeContas.get(indice) : null;
     }
 
-    private static void listarCliente(){
-        if(listaDeClientes.isEmpty()){
-            System.out.println("Nenhuma conta cadastrada!");
+    private static void listarClientes() {
+        if (listaDeClientes.isEmpty()) {
+            informar("Ainda não há clientes cadastrados.");
             return;
         }
-
-        for(int i = 0; i < listaDeClientes.size(); i++){
-           Cliente cliente = listaDeClientes.get(i);
-           System.out.println("[" + i + "]");
-           cliente.exibirDados();
+        StringBuilder texto = new StringBuilder("CLIENTES CADASTRADOS\n\n");
+        for (int i = 0; i < listaDeClientes.size(); i++) {
+            Cliente cliente = listaDeClientes.get(i);
+            texto.append(i + 1).append(". ").append(cliente.getNome())
+                    .append(" | Código: ").append(cliente.getNumero()).append('\n');
+            if (cliente instanceof PessoaFisica) {
+                texto.append("   CPF: ").append(((PessoaFisica) cliente).getCpf()).append('\n');
+            } else if (cliente instanceof PessoaJuridica) {
+                texto.append("   CNPJ: ").append(((PessoaJuridica) cliente).getCnpj()).append('\n');
+            }
+            for (Conta conta : listaDeContas) {
+                if (conta.getCliente() == cliente) {
+                    texto.append("   Conta ").append(conta.getNumero()).append(" — ")
+                            .append(FORMATO_MOEDA.format(conta.getSaldo())).append('\n');
+                }
+            }
+            texto.append('\n');
         }
-        
-        System.out.println("\n");
+        mostrarTextoLongo("Clientes cadastrados", texto.toString());
     }
 
-    public static void main(String[] args){
-        boolean sistemaAtivo = true;
+    private static void mostrarSaldo(Conta conta) {
+        JOptionPane.showMessageDialog(null,
+                "Conta nº " + conta.getNumero() + "\nTitular: " + conta.getCliente().getNome()
+                        + "\nSaldo disponível: " + FORMATO_MOEDA.format(conta.getSaldo()),
+                "Saldo da conta", JOptionPane.INFORMATION_MESSAGE);
+    }
 
-        while(sistemaAtivo){
-            startMenu();
-            int escolhaStart = input.nextInt();
-            input.nextLine();
+    private static void sacar(Conta conta) {
+        Double valor = pedirValor("Quanto deseja sacar? (R$)");
+        if (valor == null) return;
+        if (conta.sacar(valor)) mostrarSaldo(conta);
+        else avisar("Saque não realizado. Confira o valor e o saldo disponível.");
+    }
 
-            switch(escolhaStart){
-                case 1:
-                    criarNovaConta();
-                    break;
+    private static void depositar(Conta conta) {
+        Double valor = pedirValor("Quanto deseja depositar? (R$)");
+        if (valor == null) return;
+        if (conta.depositar(valor)) mostrarSaldo(conta);
+        else avisar("Depósito não realizado. Confira o valor informado.");
+    }
 
-                case 2:
-                    Conta contaAtual = selecionarConta();
+    private static void fazerRecarga(Conta conta) {
+        int opcao = escolher("Recarga de celular", "Escolha como deseja fazer a recarga:",
+                "Recarga padrão · R$ 20,00", "Informar outro valor", "Cancelar");
+        if (opcao == 0) {
+            if (conta.recarga()) mostrarSaldo(conta);
+            else avisar("Saldo insuficiente para realizar a recarga.");
+        } else if (opcao == 1) {
+            Double valor = pedirValor("Qual o valor da recarga? (R$)");
+            if (valor == null) return;
+            if (conta.recarga(valor)) mostrarSaldo(conta);
+            else avisar("Recarga não realizada. Confira o valor e o saldo disponível.");
+        }
+    }
 
-                    if(contaAtual != null){
-                        boolean noMenuOperacional = true;
+    private static void transferir(Conta origem) {
+        ArrayList<Conta> destinos = new ArrayList<>();
+        for (Conta conta : listaDeContas) if (conta != origem) destinos.add(conta);
+        if (destinos.isEmpty()) {
+            informar("É necessário ter outra conta cadastrada para fazer uma transferência.");
+            return;
+        }
+        String[] opcoes = new String[destinos.size()];
+        for (int i = 0; i < destinos.size(); i++) opcoes[i] = descreverConta(destinos.get(i));
+        int indice = escolherDaLista("Transferência", "Selecione a conta de destino:", opcoes);
+        if (indice < 0 || indice >= destinos.size()) return;
+        Double valor = pedirValor("Qual o valor da transferência? (R$)");
+        if (valor == null) return;
+        Conta destino = destinos.get(indice);
+        if (origem.transferir(destino, valor)) {
+            informar("Transferência concluída com sucesso.\n\n"
+                    + "Valor: " + FORMATO_MOEDA.format(valor) + "\n"
+                    + "Origem: conta nº " + origem.getNumero() + "\n"
+                    + "Destino: conta nº " + destino.getNumero());
+        } else {
+            avisar("Transferência não realizada. Confira o valor e o saldo disponível.");
+        }
+    }
 
-                        while(noMenuOperacional){
-                            menu(contaAtual);
-                            int escolhaMenu = input.nextInt();
-                            input.nextLine();
+    private static void mostrarExtrato(Conta conta) {
+        mostrarTextoLongo("Extrato da conta " + conta.getNumero(), conta.gerarExtrato());
+    }
 
-                            switch(escolhaMenu){
-                                case 1:
-                                    System.out.print("Digite um valor para sacar: ");
-                                    double valorSaque = input.nextDouble();
-                                    input.nextLine();
-
-                                    if(contaAtual.sacar(valorSaque)){
-                                        contaAtual.consultarSaldo();
-                                    } 
-                                    else{
-                                        System.out.println("Valor inválido ou saldo insuficiente!");
-                                    }
-                                    break;
-
-                                case 2:
-                                    System.out.print("Digite um valor para depositar: ");
-                                    double valorDeposito = input.nextDouble();
-                                    input.nextLine();
-
-                                    if(contaAtual.depositar(valorDeposito)){
-                                        contaAtual.consultarSaldo();
-                                    } 
-                                    else{
-                                        System.out.println("Valor inválido!");
-                                    }
-                                    break;
-
-                                case 3:
-                                    contaAtual.consultarSaldo();
-                                    break;
-
-                                case 4:
-                                    System.out.println("1. Recarga padrão (20.00)");
-                                    System.out.println("2. Digite um valor para recarga");
-                                    System.out.print("Escolha uma opção: ");
-
-                                    int opcaoRecarga = input.nextInt();
-                                    input.nextLine();
-
-                                    if(opcaoRecarga == 1){
-                                        if(contaAtual.recarga()){
-                                            contaAtual.consultarSaldo();
-                                        } else {
-                                            System.out.println("Saldo insuficiente para a recarga!");
-                                        }
-                                    } 
-                                    else if(opcaoRecarga == 2){
-                                        System.out.print("Digite o valor: ");
-                                        double valorRecarga = input.nextDouble();
-                                        input.nextLine();
-                                        if(contaAtual.recarga(valorRecarga)){
-                                            contaAtual.consultarSaldo();
-                                        } else {
-                                            System.out.println("Valor inválido ou saldo insuficiente!");
-                                        }
-                                    } else {
-                                        System.out.println("Opção inválida!");
-                                    }
-                                    break;
-
-                                case 5:
-                                    System.out.println("\n--- Contas disponíveis para receber a transferência ---");
-                                    int numeroDaContaAtual = contaAtual.getNumero();
-                                    int indiceContaAtual = -1;
-
-                                    System.out.println("\n--- Contas Disponíveis ---");
-                                    for(int i = 0; i < listaDeContas.size(); i++){
-                                        if(listaDeContas.get(i).getNumero() == numeroDaContaAtual){
-                                            indiceContaAtual = i;
-                                            continue;
-                                        }
-                                        else{
-                                            Conta contaListada = listaDeContas.get(i);
-                                            String tipoContaListada = contaListada instanceof ContaCorrente ? "Conta Corrente" : "Conta Poupança";
-                                            System.out.println("[" + i + "] " + tipoContaListada + " | Conta: " + contaListada.getNumero());
-                                        }
-                                    }
-                                    System.out.print("Digite o índice da conta de destino: ");
-                                    int indice = input.nextInt();
-                                    input.nextLine();
-
-                                    if(indice >= 0 && indice < listaDeContas.size() && indice != indiceContaAtual){
-                                        double valorDeDeposito;
-                                        while(true){
-                                            System.out.print("Digite o valor da transferência: R$ ");
-                                            valorDeDeposito = input.nextDouble();
-
-                                            if(valorDeDeposito <= 0){
-                                                System.out.println("Digite um valor válido!");
-                                                continue;
-                                            }
-                                            else{
-                                                break;
-                                            }
-                                        }
-
-                                        Conta contaDestino = listaDeContas.get(indice);
-                                        if(contaAtual.transferir(contaDestino, valorDeDeposito)){
-                                            System.out.printf("Transferência de R$ %.2f da conta %d para a conta %d realizada com sucesso.%n", valorDeDeposito, contaAtual.getNumero(), contaDestino.getNumero());
-                                        } else {
-                                            System.out.println("Não foi possível realizar a transferência. Confira o valor e o saldo disponível.");
-                                        }
-                                    }
-                                    else{
-                                        System.out.println("Índice de conta inválido!");
-                                    }
-                                    break;
-
-                                case 6:
-                                    contaAtual.imprimirExtrato();
-                                    break;
-                                case 7:
-                                    System.out.println("Saindo da conta atual...");
-                                    noMenuOperacional = false;
-                                    break;
-
-                                case 8:
-                                    System.out.println("Obrigado por usar nosso banco!");
-                                    pararTodosInvestimentos();
-                                    noMenuOperacional = false;
-                                    sistemaAtivo = false;
-                                    break;
-
-                                case 9:
-                                    if(contaAtual instanceof ContaPoupanca){
-                                        ((ContaPoupanca) contaAtual).iniciarInvestimentos();
-                                        System.out.println("Investimento iniciado!");
-                                    }
-                                    else{
-                                        System.out.println("Essa opção está disponível somente para conta poupança!");
-                                    }
-                                    break;
-                                
-                                case 10:
-                                    if(contaAtual instanceof ContaPoupanca){
-                                        ((ContaPoupanca) contaAtual).pararInvestimentos();
-                                        System.out.println("Investimento parado!");
-                                    }
-                                    else{
-                                        System.out.println("Essa opção está disponível somente para conta poupança!");
-                                    }
-                                    break;                                    
-
-                                default:
-                                    System.out.println("Opção inválida!");
-                                    break;
-                            }
+    private static void menuConta(Conta conta) {
+        while (true) {
+            String[] opcoes = conta instanceof ContaPoupanca
+                    ? new String[]{"Sacar", "Depositar", "Consultar saldo", "Fazer recarga",
+                        "Fazer transferência", "Ver extrato", "Investimentos", "Voltar ao início", "Sair do sistema"}
+                    : new String[]{"Sacar", "Depositar", "Consultar saldo", "Fazer recarga",
+                        "Fazer transferência", "Ver extrato", "Voltar ao início", "Sair do sistema"};
+            String mensagem = "Olá, " + conta.getCliente().getNome() + "!\n"
+                    + "Conta nº " + conta.getNumero() + " · Saldo: " + FORMATO_MOEDA.format(conta.getSaldo())
+                    + "\n\nO que deseja fazer?";
+            int escolha = escolherDaLista("Banco Tio Patinhas · Sua conta", mensagem, opcoes);
+            if (escolha < 0) return;
+            switch (escolha) {
+                case 0: sacar(conta); break;
+                case 1: depositar(conta); break;
+                case 2: mostrarSaldo(conta); break;
+                case 3: fazerRecarga(conta); break;
+                case 4: transferir(conta); break;
+                case 5: mostrarExtrato(conta); break;
+                case 6:
+                    if (conta instanceof ContaPoupanca) {
+                        int acao = escolher("Investimentos", "O que deseja fazer com os investimentos?",
+                                "Iniciar investimentos", "Parar investimentos", "Voltar");
+                        if (acao == 0) {
+                            ((ContaPoupanca) conta).iniciarInvestimentos();
+                            informar("Investimentos iniciados.");
+                        } else if (acao == 1) {
+                            ((ContaPoupanca) conta).pararInvestimentos();
+                            informar("Investimentos pausados.");
                         }
+                    } else return;
+                    break;
+                case 7:
+                    if (conta instanceof ContaPoupanca) return;
+                    if (confirmarSaida()) {
+                        pararTodosInvestimentos();
+                        sistemaAtivo = false;
                     }
-                    break;
-
-                case 3:
-                    listarCliente();
-                    break;
-
-                case 4:
-                    System.out.println("Encerrando o programa... Até logo!");
-                    pararTodosInvestimentos();
-                    sistemaAtivo = false;
-                    break;
-
-                default:
-                    System.out.println("Opção inválida!");
-                    break;
+                    return;
+                case 8:
+                    if (confirmarSaida()) {
+                        pararTodosInvestimentos();
+                        sistemaAtivo = false;
+                    }
+                    return;
+                default: return;
             }
         }
+    }
 
-        input.close();
-   }
+    public static void main(String[] args) {
+        configurarInterface();
+        while (sistemaAtivo) {
+            int escolha = escolher(TITULO,
+                    "Bem-vindo ao Banco Tio Patinhas!\n\nO que deseja fazer?",
+                    "Criar nova conta", "Acessar conta", "Ver clientes", "Sair");
+            switch (escolha) {
+                case 0: criarNovaConta(); break;
+                case 1:
+                    Conta conta = selecionarConta();
+                    if (conta != null) menuConta(conta);
+                    break;
+                case 2: listarClientes(); break;
+                case 3:
+                    if (confirmarSaida()) sistemaAtivo = false;
+                    break;
+                default: sistemaAtivo = false;
+            }
+        }
+        pararTodosInvestimentos();
+        informar("Obrigado por usar o Banco Tio Patinhas. Até logo!");
+    }
 }

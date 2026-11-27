@@ -5,7 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-public abstract class Conta {
+public abstract class Conta{
     private static final DateTimeFormatter FORMATO_DATA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
 
     private final int numero;
@@ -135,23 +135,25 @@ public abstract class Conta {
         }
     }
 
-    public synchronized void imprimirExtrato(){
-        System.out.println("\n================ EXTRATO ================");
-        System.out.println("Conta: " + numero);
-        System.out.println("Emitido em: " + LocalDateTime.now().format(FORMATO_DATA));
-        System.out.println("-----------------------------------------");
+    public synchronized String gerarExtrato(){
+        StringBuilder texto = new StringBuilder();
+        texto.append("EXTRATO DA CONTA\n")
+                .append("Conta: ").append(numero).append('\n')
+                .append("Emitido em: ").append(LocalDateTime.now().format(FORMATO_DATA)).append('\n')
+                .append("------------------------------------------------------------\n");
 
         if (extrato.isEmpty()){
-            System.out.println("Nenhuma movimentação registrada.");
-        }
-        else{
-            for(String transacao : extrato){
-                System.out.println(transacao);
-            }
+            texto.append("Nenhuma movimentação registrada.\n");
+        } else {
+            for(String transacao : extrato) texto.append(transacao).append('\n');
         }
 
-        System.out.println("-----------------------------------------");
-        System.out.println("Saldo disponível: " + formatarMoeda(saldo));
-        System.out.println("=========================================\n");
+        texto.append("------------------------------------------------------------\n")
+                .append("Saldo disponível: ").append(formatarMoeda(saldo));
+        return texto.toString();
+    }
+
+    public synchronized void imprimirExtrato(){
+        System.out.println(gerarExtrato());
     }
 }
